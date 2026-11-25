@@ -84,6 +84,23 @@ mysqli_query($conn, "INSERT INTO `customer_tab`
 $createCustomerQuery = mysqli_query($conn, "SELECT * FROM customer_tab WHERE email_address = '$emailAddress'") or die(mysqli_error($conn));
 $customerData = mysqli_fetch_assoc($createCustomerQuery);
 
+// TRIGGER: Create Admin Notification for New User Registration
+if (file_exists(__DIR__ . '/../../config/admin-notification-helper.php')) {
+    require_once __DIR__ . '/../../config/admin-notification-helper.php';
+    $custFullName = trim($firstName . ' ' . $lastName);
+    createAdminNotification(
+        $conn,
+        'user',
+        'users',
+        'New Customer Registered',
+        $custFullName . ' (' . $emailAddress . ') created an account.',
+        'info',
+        $customerId,
+        '/customers?search=' . urlencode($emailAddress),
+        'View Customer'
+    );
+}
+
 $response = [
     'success' => true,
     'message' => "CUSTOMER SIGN UP SUCCESSFUL",
@@ -94,6 +111,8 @@ $response = [
         'emailAddress' => $customerData['email_address'],
         'phoneNumber' => $customerData['phone_number'],
         'address' => $customerData['address'],
+        'profileImage' => isset($customerData['profile_image']) ? $customerData['profile_image'] : '',
+        'imageUrl' => isset($customerData['profile_image']) ? $customerData['profile_image'] : '',
         'lastLoginDate' => $customerData['last_login_date'],
         'createdAt' => $customerData['created_at'],
         'updatedAt' => $customerData['updated_at']

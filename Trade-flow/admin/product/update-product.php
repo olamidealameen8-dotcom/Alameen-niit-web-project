@@ -117,6 +117,37 @@ $escapedDescription = mysqli_real_escape_string($conn, $description);
 $escapedImageUrl = mysqli_real_escape_string($conn, $imageUrl);
 mysqli_query($conn, "UPDATE product_tab SET categories_id = '$categoryId', product_name = '$productName', product_price = '$productPrice', quantity = '$quantity', description = '$escapedDescription', image_url = '$escapedImageUrl', status_id = '$statusId', updated_at = NOW() WHERE product_id = '$productId'") or die(mysqli_error($conn));
 
+// TRIGGER: Out-of-Stock and Low-Stock Alert
+$numQty = intval($quantity);
+if (file_exists(__DIR__ . '/../../config/admin-notification-helper.php')) {
+    require_once __DIR__ . '/../../config/admin-notification-helper.php';
+    if ($numQty == 0) {
+        createAdminNotification(
+            $conn,
+            'stock_out',
+            'stock',
+            'Out of Stock: ' . $productName,
+            'Item inventory reached 0 units. Customer orders are blocked until restocked.',
+            'danger',
+            $productId,
+            '/products?search=' . urlencode($productName),
+            'Restock Product'
+        );
+    } elseif ($numQty > 0 && $numQty <= 5) {
+        createAdminNotification(
+            $conn,
+            'stock_low',
+            'stock',
+            'Low Stock Warning: ' . $productName,
+            'Only ' . $numQty . ' units remaining in inventory.',
+            'warning',
+            $productId,
+            '/products?search=' . urlencode($productName),
+            'Restock Product'
+        );
+    }
+}
+
 $fetchUpdatedProduct = mysqli_query($conn, "SELECT product_tab.*, categories_tab.categories_name, status_tab.status_name FROM product_tab, categories_tab, status_tab WHERE product_tab.categories_id = categories_tab.categories_id AND product_tab.status_id = status_tab.status_id AND product_tab.product_id = '$productId'") or die(mysqli_error($conn));
 $productData = mysqli_fetch_assoc($fetchUpdatedProduct);
 

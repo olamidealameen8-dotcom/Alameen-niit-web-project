@@ -360,6 +360,121 @@ CREATE TABLE `transaction_tab` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `customer_wishlist_tab`
+--
+
+CREATE TABLE IF NOT EXISTS `customer_wishlist_tab` (
+    `sn` INT AUTO_INCREMENT PRIMARY KEY,
+    `customer_id` VARCHAR(50) NOT NULL,
+    `product_id` VARCHAR(50) NOT NULL,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uq_cust_prod` (`customer_id`, `product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `customer_notification_tab`
+--
+
+CREATE TABLE IF NOT EXISTS `customer_notification_tab` (
+    `sn` INT AUTO_INCREMENT PRIMARY KEY,
+    `notification_id` VARCHAR(50) NOT NULL UNIQUE,
+    `customer_id` VARCHAR(50) NOT NULL,
+    `title` VARCHAR(150) NOT NULL,
+    `message` TEXT NOT NULL,
+    `type` VARCHAR(30) DEFAULT 'order',
+    `is_read` TINYINT(1) DEFAULT 0,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_cust_notif` (`customer_id`, `is_read`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `customer_address_tab`
+--
+
+CREATE TABLE IF NOT EXISTS `customer_address_tab` (
+    `sn` INT AUTO_INCREMENT PRIMARY KEY,
+    `address_id` VARCHAR(50) NOT NULL UNIQUE,
+    `customer_id` VARCHAR(50) NOT NULL,
+    `label` VARCHAR(50) DEFAULT 'Home',
+    `recipient_name` VARCHAR(100) NOT NULL,
+    `phone_number` VARCHAR(30) NOT NULL,
+    `street_address` TEXT NOT NULL,
+    `city` VARCHAR(60) NOT NULL,
+    `state` VARCHAR(60) NOT NULL,
+    `is_default` TINYINT(1) DEFAULT 0,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_cust_addr` (`customer_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `customer_support_ticket_tab`
+--
+
+CREATE TABLE IF NOT EXISTS `customer_support_ticket_tab` (
+    `sn` INT AUTO_INCREMENT PRIMARY KEY,
+    `ticket_id` VARCHAR(50) NOT NULL UNIQUE,
+    `customer_id` VARCHAR(50) NOT NULL,
+    `order_id` VARCHAR(50) DEFAULT NULL,
+    `category` VARCHAR(60) NOT NULL,
+    `subject` VARCHAR(200) NOT NULL,
+    `message` TEXT NOT NULL,
+    `status` VARCHAR(30) DEFAULT 'Open',
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_cust_ticket` (`customer_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `admin_notifications`
+--
+
+CREATE TABLE IF NOT EXISTS `admin_notifications` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `notification_id` VARCHAR(50) NOT NULL UNIQUE,
+  `type` ENUM('order', 'stock_out', 'stock_low', 'user', 'support') NOT NULL,
+  `category` ENUM('orders', 'stock', 'users', 'support') NOT NULL,
+  `title` VARCHAR(255) NOT NULL,
+  `message` TEXT NOT NULL,
+  `severity` ENUM('info', 'warning', 'danger', 'success') DEFAULT 'info',
+  `entity_id` VARCHAR(100) NULL COMMENT 'order_id, product_id, customer_id, or ticket_id',
+  `action_link` VARCHAR(255) NOT NULL,
+  `action_text` VARCHAR(50) NOT NULL DEFAULT 'View Details',
+  `is_read` TINYINT(1) DEFAULT 0,
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_category` (`category`),
+  INDEX `idx_is_read` (`is_read`),
+  INDEX `idx_created_at` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `wishlist_tab`
+--
+
+DROP TABLE IF EXISTS `wishlist_tab`;
+CREATE TABLE `wishlist_tab` (
+  `sn` int(11) NOT NULL AUTO_INCREMENT,
+  `wishlist_id` varchar(50) NOT NULL,
+  `customer_id` varchar(50) NOT NULL,
+  `product_id` varchar(50) NOT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`sn`),
+  UNIQUE KEY `unique_customer_product` (`customer_id`, `product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 --
 -- Indexes for dumped tables
 --

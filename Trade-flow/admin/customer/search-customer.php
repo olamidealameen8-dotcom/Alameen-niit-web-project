@@ -2,7 +2,7 @@
 
 <?php
 // DECLARATION OF VARIABLE
-$searchContent = trim($_POST['searchContent']);
+$searchContent = isset($_POST['searchContent']) ? trim($_POST['searchContent']) : '';
 
 if ($searchContent == '') {
     $response = [
@@ -12,7 +12,21 @@ if ($searchContent == '') {
     goto end;
 }
 
-$searchCustomerQuery = mysqli_query($conn, "SELECT customer_tab.sn, customer_tab.customer_id, customer_tab.title_id, customer_tab.first_name, customer_tab.last_name, customer_tab.email_address, customer_tab.phone_number, customer_tab.address, customer_tab.status_id, customer_tab.role_id, customer_tab.reset_otp, customer_tab.last_login_date, customer_tab.created_at, customer_tab.updated_at, role_tab.role_name, status_tab.status_name FROM customer_tab, role_tab, status_tab WHERE customer_tab.role_id = role_tab.role_id AND customer_tab.status_id = status_tab.status_id AND (customer_tab.customer_id LIKE '%$searchContent%' OR customer_tab.first_name LIKE '%$searchContent%' OR customer_tab.last_name LIKE '%$searchContent%' OR customer_tab.email_address LIKE '%$searchContent%' OR role_tab.role_name LIKE '%$searchContent%' OR status_tab.status_name LIKE '%$searchContent%') ORDER BY customer_tab.created_at DESC") or die(mysqli_error($conn));
+$safeSearch = mysqli_real_escape_string($conn, $searchContent);
+
+$searchCustomerQuery = mysqli_query($conn, "SELECT customer_tab.*, title_tab.title_name, role_tab.role_name, status_tab.status_name 
+    FROM customer_tab 
+    LEFT JOIN title_tab ON customer_tab.title_id = title_tab.title_id 
+    LEFT JOIN role_tab ON customer_tab.role_id = role_tab.role_id 
+    LEFT JOIN status_tab ON customer_tab.status_id = status_tab.status_id 
+    WHERE (customer_tab.customer_id LIKE '%$safeSearch%' 
+       OR customer_tab.first_name LIKE '%$safeSearch%' 
+       OR customer_tab.last_name LIKE '%$safeSearch%' 
+       OR customer_tab.email_address LIKE '%$safeSearch%' 
+       OR customer_tab.phone_number LIKE '%$safeSearch%'
+       OR role_tab.role_name LIKE '%$safeSearch%' 
+       OR status_tab.status_name LIKE '%$safeSearch%') 
+    ORDER BY customer_tab.created_at DESC") or die(mysqli_error($conn));
 
 if (mysqli_num_rows($searchCustomerQuery) == 0) {
     $response = [
@@ -23,6 +37,14 @@ if (mysqli_num_rows($searchCustomerQuery) == 0) {
 }
 
 $fetchData = mysqli_fetch_all($searchCustomerQuery, MYSQLI_ASSOC);
+
+foreach ($fetchData as &$item) {
+    unset($item['password']);
+    $item['profileImage'] = isset($item['profile_image']) ? $item['profile_image'] : '';
+    $item['imageUrl'] = isset($item['profile_image']) ? $item['profile_image'] : '';
+    $item['fullName'] = trim(($item['first_name'] ?? '') . ' ' . ($item['last_name'] ?? ''));
+}
+unset($item);
 
 $response = [
     'success' => true,
