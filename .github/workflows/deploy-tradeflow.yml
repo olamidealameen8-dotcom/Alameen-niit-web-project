@@ -75,9 +75,16 @@ jobs:
           MIGRATE_SECRET: ${{ secrets.MIGRATE_SECRET }}
         run: |
           if [ -n "$MIGRATE_SECRET" ]; then
-            curl --fail --show-error --silent -X POST \
+            RESP_FILE=$(mktemp)
+            STATUS=$(curl -sS -o "$RESP_FILE" -w "%{http_code}" -X POST \
               -H "X-Migrate-Key: $MIGRATE_SECRET" \
-              https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2/v1/system/migrate
+              https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2/v1/system/migrate)
+            echo "HTTP Status: $STATUS"
+            cat "$RESP_FILE"
+            echo ""
+            if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+              exit 1
+            fi
           else
             echo "MIGRATE_SECRET not set; skipping automatic migration."
           fi
