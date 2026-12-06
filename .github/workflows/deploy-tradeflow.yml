@@ -71,8 +71,13 @@ jobs:
             config/connection.php
 
       - name: Run v2 database migrations automatically
-        if: ${{ secrets.MIGRATE_SECRET != '' }}
+        env:
+          MIGRATE_SECRET: ${{ secrets.MIGRATE_SECRET }}
         run: |
-          curl --fail --show-error --silent -X POST \
-            -H "X-Migrate-Key: ${{ secrets.MIGRATE_SECRET }}" \
-            https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2/v1/system/migrate
+          if [ -n "$MIGRATE_SECRET" ]; then
+            curl --fail --show-error --silent -X POST \
+              -H "X-Migrate-Key: $MIGRATE_SECRET" \
+              https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2/v1/system/migrate
+          else
+            echo "MIGRATE_SECRET not set; skipping automatic migration."
+          fi
