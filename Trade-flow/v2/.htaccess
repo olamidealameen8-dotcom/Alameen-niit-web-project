@@ -1,0 +1,20 @@
+# TradeFlow v2 API Front Controller Rewrite (Apache / XAMPP / cPanel)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Preserve Authorization and X-Store-Id headers under CGI / FastCGI (common on cPanel)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Do not rewrite existing physical files or directories (e.g. uploaded media or docs)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+
+    # Route everything else through index.php
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Block direct HTTP access to internal config, migrations, src, and tests
+<FilesMatch "\.(sql|log)$">
+    Require all denied
+</FilesMatch>

@@ -1,0 +1,4 @@
+# Secrets & local runtime files (never commit to Git)
+Trade-flow/v2/config/env.local.php
+Trade-flow/v2/storage/uploads/stores/
+Trade-flow/*.zip

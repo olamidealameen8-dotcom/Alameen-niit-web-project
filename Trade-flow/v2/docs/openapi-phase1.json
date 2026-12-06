@@ -1,0 +1,411 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeFlow v2 SaaS API — Phase 1 Contract",
+    "version": "2.0.0-phase1",
+    "description": "Multi-Tenant Commerce SaaS API contract for TradeFlow React 19 SPA + Storefront Renderer. All monetary fields are integer minor units (kobo, where ₦1,000.00 = 100000)."
+  },
+  "servers": [
+    {
+      "url": "https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2",
+      "description": "Production cPanel API Base"
+    },
+    {
+      "url": "http://localhost/Alameen-niit-web-project/Trade-flow/v2",
+      "description": "Local XAMPP API Base"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "StoreIdHeader": {
+        "name": "X-Store-Id",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string", "format": "uuid" },
+        "description": "Active merchant store UUID."
+      }
+    },
+    "schemas": {
+      "Envelope": {
+        "type": "object",
+        "required": ["success", "message", "data"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "message": { "type": "string" },
+          "data": { "nullable": true },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "page": { "type": "integer" },
+              "limit": { "type": "integer" },
+              "total": { "type": "integer" }
+            }
+          },
+          "error_code": { "type": "string" }
+        }
+      },
+      "Entitlements": {
+        "type": "object",
+        "properties": {
+          "plan_tier": { "type": "string", "enum": ["free", "pro", "elite"] },
+          "active_boosts": { "type": "array", "items": { "type": "string" } },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "max_products": { "type": "integer", "example": 10 },
+              "max_images_per_product": { "type": "integer", "example": 2 },
+              "max_staff": { "type": "integer", "example": 1 }
+            }
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": { "type": "boolean" }
+          }
+        }
+      },
+      "ProductInput": {
+        "type": "object",
+        "required": ["name", "base_price_minor"],
+        "properties": {
+          "name": { "type": "string", "example": "Lagos Linen Agbada Set" },
+          "slug": { "type": "string" },
+          "category_id": { "type": "string", "format": "uuid", "nullable": true },
+          "product_type": { "type": "string", "enum": ["physical", "digital"], "default": "physical" },
+          "status": { "type": "string", "enum": ["draft", "active"], "default": "active" },
+          "description_html": { "type": "string" },
+          "base_price_minor": { "type": "integer", "format": "int64", "example": 4500000, "description": "Price in kobo (₦45,000.00 = 4500000)" },
+          "compare_at_minor": { "type": "integer", "format": "int64", "nullable": true },
+          "digital_file_key": { "type": "string", "nullable": true },
+          "stock_qty": { "type": "integer", "default": 0 },
+          "custom_fields_schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string" },
+                "label": { "type": "string" },
+                "type": { "type": "string", "enum": ["text", "number", "select"] },
+                "required": { "type": "boolean" }
+              }
+            }
+          },
+          "dimensions_json": { "type": "object" },
+          "seo_json": { "type": "object" },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sku": { "type": "string" },
+                "options_json": { "type": "object" },
+                "price_minor": { "type": "integer", "format": "int64" },
+                "stock_qty": { "type": "integer" },
+                "is_default": { "type": "boolean" }
+              }
+            }
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_key": { "type": "string" },
+                "url": { "type": "string" },
+                "mime_type": { "type": "string" },
+                "size_bytes": { "type": "integer" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v1/auth/register": {
+      "post": {
+        "tags": ["Auth & Bootstrap"],
+        "summary": "Create merchant user, default store, subdomain slug, and starter theme",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "full_name"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 8 },
+                  "full_name": { "type": "string" },
+                  "phone": { "type": "string" },
+                  "store_name": { "type": "string" },
+                  "store_slug": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Account and store created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Envelope" } } } }
+        }
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "tags": ["Auth & Bootstrap"],
+        "summary": "Authenticate merchant and return JWT + accessible stores",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Authenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Envelope" } } } }
+        }
+      }
+    },
+    "/v1/merchant/bootstrap": {
+      "get": {
+        "tags": ["Auth & Bootstrap"],
+        "summary": "Fetch active store, 5-step onboarding progress, resolved entitlements, unread notifications, and quick actions",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": {
+          "200": { "description": "Bootstrap payload", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Envelope" } } } }
+        }
+      }
+    },
+    "/v1/merchant/quick-actions": {
+      "patch": {
+        "tags": ["Auth & Bootstrap"],
+        "summary": "Update merchant dashboard Quick Actions order",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["quick_actions"],
+                "properties": {
+                  "quick_actions": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Quick actions updated" }
+        }
+      }
+    },
+    "/v1/merchant/categories": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "List categories for active store",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": { "200": { "description": "Category list" } }
+      },
+      "post": {
+        "tags": ["Categories"],
+        "summary": "Create category for active store",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "slug": { "type": "string" },
+                  "image_url": { "type": "string" },
+                  "sort_order": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Category created" } }
+      }
+    },
+    "/v1/merchant/products": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "List paginated products with variants & media (enforces store isolation)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["draft", "active", "archived"] } },
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["physical", "digital"] } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Paginated products" } }
+      },
+      "post": {
+        "tags": ["Products"],
+        "summary": "Create physical/digital product (enforces max_products & max_images_per_product quotas)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Product created" },
+          "403": { "description": "Plan limit reached (PLAN_LIMIT_REACHED)" },
+          "422": { "description": "Validation or floating-point money error" }
+        }
+      }
+    },
+    "/v1/merchant/products/{id}": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "Get single product belonging to active store",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Product details" }, "404": { "description": "Not found in this store" } }
+      },
+      "patch": {
+        "tags": ["Products"],
+        "summary": "Update product belonging to active store",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductInput" } } }
+        },
+        "responses": { "200": { "description": "Product updated" } }
+      },
+      "delete": {
+        "tags": ["Products"],
+        "summary": "Delete product belonging to active store",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Product deleted" } }
+      }
+    },
+    "/v1/merchant/uploads/presign": {
+      "post": {
+        "tags": ["Uploads"],
+        "summary": "Get signed upload URL (JPEG/PNG/WEBP/PDF, max 5MB)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["mime_type", "size_bytes"],
+                "properties": {
+                  "purpose": { "type": "string", "enum": ["product_media", "category_image", "storefront_asset", "digital_product", "payment_proof"] },
+                  "mime_type": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"] },
+                  "size_bytes": { "type": "integer", "maximum": 5242880 },
+                  "product_id": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Presigned upload details" } }
+      }
+    },
+    "/v1/merchant/storefront/draft": {
+      "get": {
+        "tags": ["Storefront"],
+        "summary": "Get current draft & published storefront theme config",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": { "200": { "description": "Storefront draft" } }
+      },
+      "patch": {
+        "tags": ["Storefront"],
+        "summary": "Deep-merge partial updates into draft_config, about_page_html, and social_links",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "draft_config": { "type": "object" },
+                  "about_page_html": { "type": "string" },
+                  "social_links": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Draft saved" } }
+      }
+    },
+    "/v1/merchant/storefront/publish": {
+      "post": {
+        "tags": ["Storefront"],
+        "summary": "Snapshot immutable release version and publish draft_config live",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": { "200": { "description": "Storefront published" } }
+      }
+    },
+    "/v1/storefront/resolve": {
+      "get": {
+        "tags": ["Public Storefront"],
+        "summary": "Resolve live storefront by Host header (<slug>.tradeflow.app / custom domain) or ?slug=",
+        "parameters": [
+          { "name": "slug", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Resolved storefront config and categories" } }
+      }
+    },
+    "/v1/storefront/catalog": {
+      "get": {
+        "tags": ["Public Storefront"],
+        "summary": "List active public products for resolved storefront",
+        "parameters": [
+          { "name": "slug", "in": "query", "schema": { "type": "string" } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["physical", "digital"] } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Active public catalog" } }
+      }
+    }
+  }
+}
