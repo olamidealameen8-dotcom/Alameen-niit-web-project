@@ -8,6 +8,7 @@ use Throwable;
 use TradeFlow\Core\Request;
 use TradeFlow\Core\Response;
 use TradeFlow\Core\Uuid;
+use TradeFlow\Services\DiscountService;
 use TradeFlow\Services\EntitlementService;
 use TradeFlow\Services\FeeCalculator;
 use TradeFlow\Services\IdempotencyService;
@@ -121,9 +122,21 @@ final class CheckoutController
                 ];
             }
 
+            $discountCode = $request->input('discount_code');
+            $discEval = DiscountService::evaluate(
+                $pdo,
+                $store['id'],
+                $subtotalMinor,
+                $shippingMinor,
+                $discountCode !== null ? (string) $discountCode : null,
+                $resolvedItems
+            );
+            $discountMinor = (int) $discEval['discount_minor'];
+            $effectiveShippingMinor = max(0, $shippingMinor - (int) $discEval['shipping_waived_minor']);
+
             $feeSplitPolicy = json_decode((string) ($store['fee_split_policy'] ?? '{}'), true) ?: ['mode' => 'customer_100'];
             $feeRate = $paymentChannel === 'paystack' ? FeeCalculator::DEFAULT_FEE_RATE : 0.0;
-            $fees = FeeCalculator::calculate($subtotalMinor, $shippingMinor, 0, $feeSplitPolicy, $feeRate);
+            $fees = FeeCalculator::calculate($subtotalMinor, $effectiveShippingMinor, $discountMinor, $feeSplitPolicy, $feeRate);
 
             // Upsert store customer
             $custStmt = $pdo->prepare('SELECT id FROM customers WHERE store_id = ? AND email = ? LIMIT 1');
@@ -143,7 +156,7 @@ final class CheckoutController
 
             $pdo->prepare(
                 'INSERT INTO orders (id, store_id, customer_id, order_number, status, payment_status, payment_channel, subtotal_minor, shipping_minor, discount_minor, buyer_fee_minor, merchant_fee_minor, total_paid_minor, merchant_net_minor, shipping_zone_id, shipping_address, custom_inputs, gateway_reference, reserved_until, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
                 $orderId,
                 $store['id'],
@@ -153,7 +166,8 @@ final class CheckoutController
                 'unpaid',
                 $paymentChannel,
                 $subtotalMinor,
-                $shippingMinor,
+                $effectiveShippingMinor,
+                $discountMinor,
                 $fees['buyer_fee_minor'],
                 $fees['merchant_fee_minor'],
                 $fees['buyer_total_minor'],
@@ -166,6 +180,15 @@ final class CheckoutController
                 $now,
                 $now,
             ]);
+
+            DiscountService::recordRedemption(
+                $pdo,
+                $store['id'],
+                $discEval['discount_id'],
+                $orderId,
+                $customerId,
+                $discountMinor + (int) $discEval['shipping_waived_minor']
+            );
 
             $itemInsert = $pdo->prepare(
                 'INSERT INTO order_items (id, store_id, order_id, product_id, variant_id, product_name, sku, product_type, quantity, unit_price_minor, line_total_minor, custom_inputs, created_at)
@@ -219,7 +242,8 @@ final class CheckoutController
                     'payment_status' => 'unpaid',
                     'payment_channel' => $paymentChannel,
                     'subtotal_minor' => $subtotalMinor,
-                    'shipping_minor' => $shippingMinor,
+                    'shipping_minor' => $effectiveShippingMinor,
+                    'discount_minor' => $discountMinor,
                     'buyer_fee_minor' => $fees['buyer_fee_minor'],
                     'merchant_fee_minor' => $fees['merchant_fee_minor'],
                     'total_paid_minor' => $fees['buyer_total_minor'],

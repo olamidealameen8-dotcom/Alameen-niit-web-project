@@ -32,8 +32,18 @@ final class SystemController
         $cancelledCount = StockService::sweepExpiredOrders($pdo);
         $ledgerInvariant = LedgerService::verifyGlobalInvariant($pdo);
 
+        // Daily Finance Cron: mark overdue invoices
+        $now = gmdate('Y-m-d H:i:s');
+        $overdueStmt = $pdo->prepare(
+            "UPDATE invoices SET status = 'overdue', updated_at = ?
+             WHERE status IN ('sent', 'viewed', 'partially_paid') AND due_date IS NOT NULL AND due_date < ?"
+        );
+        $overdueStmt->execute([$now, $now]);
+        $overdueCount = $overdueStmt->rowCount();
+
         Response::ok('Sweeper & ledger invariant check completed.', [
             'expired_orders_cancelled' => $cancelledCount,
+            'overdue_invoices_marked' => $overdueCount,
             'ledger_invariant' => $ledgerInvariant,
         ]);
     }

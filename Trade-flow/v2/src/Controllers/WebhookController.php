@@ -62,7 +62,45 @@ final class WebhookController
 
             $result = ['event' => $eventType, 'event_id' => $eventId];
 
-            if ($eventType === 'charge.success' && $reference !== '') {
+            if ($eventType === 'charge.success' && str_starts_with($reference, 'INV_PAY_')) {
+                $ipStmt = $pdo->prepare('SELECT * FROM invoice_payments WHERE gateway_reference = ? LIMIT 1');
+                $ipStmt->execute([$reference]);
+                $invPayment = $ipStmt->fetch();
+
+                if ($invPayment && $invPayment['status'] !== 'paid') {
+                    $paidAmount = (int) ($data['amount'] ?? 0);
+                    if ($paidAmount !== (int) $invPayment['total_paid_minor']) {
+                        $pdo->rollBack();
+                        Response::error(422, 'AMOUNT_MISMATCH', 'Paid webhook amount does not match invoice payment total.');
+                    }
+
+                    $invStmt = $pdo->prepare('SELECT * FROM invoices WHERE id = ? AND store_id = ? LIMIT 1');
+                    $invStmt->execute([$invPayment['invoice_id'], $invPayment['store_id']]);
+                    $invoice = $invStmt->fetch();
+
+                    $storeStmt = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
+                    $storeStmt->execute([$invPayment['store_id']]);
+                    $store = $storeStmt->fetch();
+
+                    $pdo->prepare('UPDATE invoice_payments SET status = ?, paid_at = ? WHERE id = ? AND store_id = ?')
+                        ->execute(['paid', $now, $invPayment['id'], $invPayment['store_id']]);
+
+                    $newPaid = (int) $invoice['amount_paid_minor'] + (int) $invPayment['amount_minor'];
+                    $newInvStatus = $newPaid >= (int) $invoice['amount_due_minor'] ? 'paid' : 'partially_paid';
+
+                    $pdo->prepare('UPDATE invoices SET amount_paid_minor = ?, status = ?, updated_at = ? WHERE id = ? AND store_id = ?')
+                        ->execute([$newPaid, $newInvStatus, $now, $invoice['id'], $invoice['store_id']]);
+
+                    LedgerService::recordVerifiedInvoicePayment($pdo, $store, $invoice, $invPayment);
+
+                    $pdo->prepare(
+                        'UPDATE customers SET total_spent_minor = total_spent_minor + ?, last_order_at = ?, updated_at = ? WHERE id = ? AND store_id = ?'
+                    )->execute([$paidAmount, $now, $now, $invoice['customer_id'], $invoice['store_id']]);
+
+                    $result['invoice_id'] = $invoice['id'];
+                    $result['invoice_status'] = $newInvStatus;
+                }
+            } elseif ($eventType === 'charge.success' && $reference !== '') {
                 $orderStmt = $pdo->prepare('SELECT * FROM orders WHERE gateway_reference = ? LIMIT 1');
                 $orderStmt->execute([$reference]);
                 $order = $orderStmt->fetch();

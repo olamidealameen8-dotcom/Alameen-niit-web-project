@@ -1,0 +1,80 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeFlow v2 SaaS API — Phase 3 Revenue Channels, Discounts, CRM & Growth Contract",
+    "version": "2.0.0-phase3",
+    "description": "Phase 3 endpoints for Payment Links (/pay/:slug), Partial-Deposit Invoices, Discounts Hub, Customer VIP/Regular Tiers, Product Reviews, Refer & Earn (20%), Boosts Marketplace, Plan Upgrades, and Team RBAC."
+  },
+  "servers": [
+    { "url": "https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2", "description": "Production Live API Base" },
+    { "url": "http://localhost/Alameen-niit-web-project/Trade-flow/v2", "description": "Local XAMPP API Base" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "parameters": {
+      "StoreIdHeader": { "name": "X-Store-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "IdempotencyKeyHeader": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+    }
+  },
+  "paths": {
+    "/v1/merchant/payment-links": {
+      "get": { "tags": ["Payment Links"], "summary": "List store payment links", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Payment links" } } },
+      "post": { "tags": ["Payment Links"], "summary": "Create generic or product payment link", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "201": { "description": "Created" } } }
+    },
+    "/v1/pay/{slug}": {
+      "get": { "tags": ["Hosted Pay & Invoices"], "summary": "Resolve public payment link", "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Resolved payment link" } } }
+    },
+    "/v1/pay/{slug}/checkout": {
+      "post": { "tags": ["Hosted Pay & Invoices"], "summary": "Initialize Paystack checkout for payment link", "parameters": [{ "$ref": "#/components/parameters/IdempotencyKeyHeader" }, { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "201": { "description": "Checkout initialized" } } }
+    },
+    "/v1/merchant/invoices": {
+      "get": { "tags": ["Invoices"], "summary": "List invoices (?tab=all|unpaid|paid&status=)", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Invoices list" } } },
+      "post": { "tags": ["Invoices"], "summary": "Create invoice (supports allow_partial_payment)", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "201": { "description": "Invoice created" } } }
+    },
+    "/v1/merchant/invoices/{id}/send": {
+      "post": { "tags": ["Invoices"], "summary": "Mark invoice sent & return shareable URL", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Invoice sent" } } }
+    },
+    "/v1/invoices/{id}": {
+      "get": { "tags": ["Hosted Pay & Invoices"], "summary": "Public invoice view (auto-transitions sent -> viewed)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Invoice details & receipts" } } }
+    },
+    "/v1/invoices/{id}/pay": {
+      "post": { "tags": ["Hosted Pay & Invoices"], "summary": "Pay full or partial deposit on invoice", "parameters": [{ "$ref": "#/components/parameters/IdempotencyKeyHeader" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "201": { "description": "Payment initialized" } } }
+    },
+    "/v1/merchant/discounts": {
+      "get": { "tags": ["Discounts"], "summary": "List voucher & automatic discounts", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Discounts" } } },
+      "post": { "tags": ["Discounts"], "summary": "Create voucher or automatic discount rule", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "201": { "description": "Discount created" } } }
+    },
+    "/v1/merchant/customers": {
+      "get": { "tags": ["Customers & Reviews"], "summary": "Filter customers by tier (vip|regular|low) and freq (repeat|one_time) with LTV & repeat rate", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "CRM customers" } } }
+    },
+    "/v1/merchant/customers/export": {
+      "get": { "tags": ["Customers & Reviews"], "summary": "Export CRM customers as CSV", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "CSV stream" } } }
+    },
+    "/v1/merchant/reviews": {
+      "get": { "tags": ["Customers & Reviews"], "summary": "List product reviews for moderation", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Reviews" } } }
+    },
+    "/v1/merchant/reviews/{id}": {
+      "patch": { "tags": ["Customers & Reviews"], "summary": "Approve or reject a product review", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Updated" } } }
+    },
+    "/v1/merchant/referrals": {
+      "get": { "tags": ["Referrals, Boosts & Team"], "summary": "Get referral code, share URL, referred stores, and 20% commission earnings", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Referral summary" } } }
+    },
+    "/v1/merchant/boosts": {
+      "get": { "tags": ["Referrals, Boosts & Team"], "summary": "List Boosts marketplace & active entitlements", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Boosts catalog" } } }
+    },
+    "/v1/merchant/boosts/{key}/activate": {
+      "post": { "tags": ["Referrals, Boosts & Team"], "summary": "Activate an à la carte Boost for 30 days", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Boost activated" } } }
+    },
+    "/v1/merchant/plan/upgrade": {
+      "post": { "tags": ["Referrals, Boosts & Team"], "summary": "Upgrade store plan tier (free|pro|elite)", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Plan updated" } } }
+    },
+    "/v1/merchant/team": {
+      "get": { "tags": ["Referrals, Boosts & Team"], "summary": "List store team members", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Team list" } } }
+    },
+    "/v1/merchant/team/invite": {
+      "post": { "tags": ["Referrals, Boosts & Team"], "summary": "Invite admin/staff member (enforces max_staff quota)", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "201": { "description": "Member added" }, "403": { "description": "PLAN_LIMIT_REACHED" } } }
+    }
+  }
+}

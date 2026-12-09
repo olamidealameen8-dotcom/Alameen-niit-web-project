@@ -66,6 +66,20 @@ final class AuthController
         $ownerPermissions = json_encode(['*'], JSON_THROW_ON_ERROR);
         $defaultTheme = json_encode(StorefrontController::defaultDraftConfig($storeName), JSON_THROW_ON_ERROR);
 
+        $ownReferralCode = strtoupper(substr(preg_replace('/[^a-zA-Z0-9]/', '', $slug) ?: 'TF', 0, 6))
+            . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+
+        $incomingRefCode = strtoupper(trim((string) $request->input('referral_code', '')));
+        $referredByStoreId = null;
+        if ($incomingRefCode !== '') {
+            $refStmt = $pdo->prepare('SELECT id FROM stores WHERE referral_code = ? LIMIT 1');
+            $refStmt->execute([$incomingRefCode]);
+            $foundRef = $refStmt->fetchColumn();
+            if ($foundRef) {
+                $referredByStoreId = (string) $foundRef;
+            }
+        }
+
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
@@ -74,9 +88,16 @@ final class AuthController
             )->execute([$userId, $email, $passwordHash, $fullName, $phone ?: null, $now, $now]);
 
             $pdo->prepare(
-                'INSERT INTO stores (id, owner_id, slug, name, currency_code, is_website_active, onboarding_steps, quick_actions, fee_split_policy, plan_tier, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            )->execute([$storeId, $userId, $slug, $storeName, 'NGN', 1, $defaultOnboarding, $defaultQuickActions, $defaultFeeSplit, 'free', $now, $now]);
+                'INSERT INTO stores (id, owner_id, slug, name, currency_code, is_website_active, onboarding_steps, quick_actions, fee_split_policy, plan_tier, referred_by_store_id, referral_code, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$storeId, $userId, $slug, $storeName, 'NGN', 1, $defaultOnboarding, $defaultQuickActions, $defaultFeeSplit, 'free', $referredByStoreId, $ownReferralCode, $now, $now]);
+
+            if ($referredByStoreId !== null) {
+                $pdo->prepare(
+                    'INSERT INTO referrals (id, referrer_store_id, referred_store_id, referral_code, commission_bps, expires_at, created_at)
+                     VALUES (?, ?, ?, ?, 2000, ?, ?)'
+                )->execute([Uuid::v4(), $referredByStoreId, $storeId, $incomingRefCode, gmdate('Y-m-d H:i:s', strtotime('+12 months')), $now]);
+            }
 
             $pdo->prepare(
                 'INSERT INTO store_members (store_id, user_id, role, permissions, status, created_at, updated_at)

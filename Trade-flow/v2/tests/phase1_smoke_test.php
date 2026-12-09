@@ -29,7 +29,7 @@ CREATE TABLE stores (
   id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
   currency_code TEXT NOT NULL DEFAULT "NGN", is_website_active INTEGER NOT NULL DEFAULT 1,
   onboarding_steps TEXT NOT NULL, quick_actions TEXT NOT NULL, fee_split_policy TEXT NOT NULL,
-  plan_tier TEXT NOT NULL DEFAULT "free", referred_by_store_id TEXT,
+  plan_tier TEXT NOT NULL DEFAULT "free", referred_by_store_id TEXT, referral_code TEXT UNIQUE,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE store_members (

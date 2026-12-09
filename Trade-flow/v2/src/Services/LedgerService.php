@@ -168,6 +168,43 @@ final class LedgerService
         );
     }
 
+    public static function recordVerifiedInvoicePayment(PDO $pdo, array $store, array $invoice, array $invPayment): string
+    {
+        $buyerTotal = (int) $invPayment['total_paid_minor'];
+        $merchantNet = (int) $invPayment['merchant_net_minor'];
+        $platformTotalFee = (int) $invPayment['buyer_fee_minor'] + (int) $invPayment['merchant_fee_minor'];
+
+        $referralCommission = 0;
+        $referrerStoreId = $store['referred_by_store_id'] ?? null;
+        if ($referrerStoreId && $platformTotalFee > 0 && !empty($store['created_at'])) {
+            $storeCreatedTs = strtotime((string) $store['created_at']);
+            if ($storeCreatedTs !== false && $storeCreatedTs >= strtotime('-12 months')) {
+                $referralCommission = (int) floor($platformTotalFee * 0.20);
+            }
+        }
+        $platformRevenue = $platformTotalFee - $referralCommission;
+
+        $lines = [
+            ['store_id' => null, 'account_type' => 'platform_gateway_clearing', 'direction' => 'debit', 'amount_minor' => $buyerTotal],
+            ['store_id' => $store['id'], 'account_type' => 'merchant_available', 'direction' => 'credit', 'amount_minor' => $merchantNet],
+        ];
+        if ($platformRevenue > 0) {
+            $lines[] = ['store_id' => null, 'account_type' => 'platform_fee_revenue', 'direction' => 'credit', 'amount_minor' => $platformRevenue];
+        }
+        if ($referralCommission > 0 && $referrerStoreId) {
+            $lines[] = ['store_id' => (string) $referrerStoreId, 'account_type' => 'merchant_available', 'direction' => 'credit', 'amount_minor' => $referralCommission];
+        }
+
+        return self::postJournal(
+            $pdo,
+            'invoice_payment',
+            (string) $invPayment['id'],
+            'Invoice payment verified: ' . $invoice['invoice_number'],
+            $lines,
+            (string) ($store['currency_code'] ?? 'NGN')
+        );
+    }
+
     public static function releasePendingToAvailable(PDO $pdo, string $storeId, string $orderId, int $amountMinor, string $orderNumber = ''): string
     {
         if ($amountMinor <= 0) {

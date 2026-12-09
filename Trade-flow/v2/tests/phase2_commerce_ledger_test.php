@@ -20,7 +20,7 @@ CREATE TABLE stores (
   currency_code TEXT NOT NULL DEFAULT "NGN", is_website_active INTEGER NOT NULL DEFAULT 1,
   onboarding_steps TEXT NOT NULL, quick_actions TEXT NOT NULL, fee_split_policy TEXT NOT NULL,
   payment_channels TEXT, plan_tier TEXT NOT NULL DEFAULT "free", referred_by_store_id TEXT,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  referral_code TEXT UNIQUE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE store_members (
   store_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT "staff",
@@ -146,6 +146,25 @@ CREATE TABLE webhook_events (
   id TEXT PRIMARY KEY, provider TEXT NOT NULL, event_id TEXT NOT NULL,
   event_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT "processed",
   processed_at TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(provider, event_id)
+);
+CREATE TABLE discounts (
+  id TEXT PRIMARY KEY, store_id TEXT NOT NULL, mode TEXT NOT NULL DEFAULT "voucher",
+  code TEXT, title TEXT NOT NULL, type TEXT NOT NULL DEFAULT "percent", value INTEGER NOT NULL DEFAULT 0,
+  min_spend_minor INTEGER NOT NULL DEFAULT 0, max_uses INTEGER, uses_count INTEGER NOT NULL DEFAULT 0,
+  scope_json TEXT, starts_at TEXT, ends_at TEXT, is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(store_id, code)
+);
+CREATE TABLE discount_redemptions (
+  id TEXT PRIMARY KEY, store_id TEXT NOT NULL, discount_id TEXT NOT NULL,
+  order_id TEXT NOT NULL, customer_id TEXT, discount_minor INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE invoices (
+  id TEXT PRIMARY KEY, store_id TEXT NOT NULL, customer_id TEXT NOT NULL,
+  invoice_number TEXT NOT NULL, title TEXT, status TEXT NOT NULL DEFAULT "draft",
+  allow_partial_payment INTEGER NOT NULL DEFAULT 0, items_json TEXT NOT NULL,
+  subtotal_minor INTEGER NOT NULL DEFAULT 0, amount_due_minor INTEGER NOT NULL DEFAULT 0,
+  amount_paid_minor INTEGER NOT NULL DEFAULT 0, due_date TEXT, sent_at TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 ');
 

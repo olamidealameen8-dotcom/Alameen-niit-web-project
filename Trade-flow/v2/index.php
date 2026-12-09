@@ -6,8 +6,13 @@ use TradeFlow\Controllers\AuthController;
 use TradeFlow\Controllers\BootstrapController;
 use TradeFlow\Controllers\CategoryController;
 use TradeFlow\Controllers\CheckoutController;
+use TradeFlow\Controllers\CustomerController;
+use TradeFlow\Controllers\DiscountController;
 use TradeFlow\Controllers\FinanceController;
+use TradeFlow\Controllers\GrowthController;
+use TradeFlow\Controllers\InvoiceController;
 use TradeFlow\Controllers\OrderController;
+use TradeFlow\Controllers\PaymentLinkController;
 use TradeFlow\Controllers\ProductController;
 use TradeFlow\Controllers\SettingsController;
 use TradeFlow\Controllers\ShippingZoneController;
@@ -65,9 +70,9 @@ $path = $request->path();
 // ----------------------------------------------------------------------------
 if ($method === 'GET' && ($path === '/' || $path === '/v1/health')) {
     Response::ok('TradeFlow v2 API is online.', [
-        'version' => '2.0.0-phase2',
+        'version' => '2.0.0-phase3',
         'runtime' => 'PHP ' . PHP_VERSION,
-        'phase' => 2,
+        'phase' => 3,
     ]);
 }
 
@@ -132,6 +137,32 @@ if ($method === 'POST' && preg_match('#^/v1/storefront/orders/([0-9a-fA-F-]{36})
 if ($method === 'GET' && preg_match('#^/v1/storefront/orders/([0-9a-fA-F-]{36})$#', $path, $m)) {
     $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
     CheckoutController::getPublicOrder($request, $pdo, $config, $store, $m[1]);
+}
+
+if (preg_match('#^/v1/storefront/products/([0-9a-fA-F-]{36})/reviews$#', $path, $m)) {
+    $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
+    if ($method === 'GET') {
+        CustomerController::publicProductReviews($pdo, $store, $m[1]);
+    }
+    if ($method === 'POST') {
+        CustomerController::submitPublicReview($request, $pdo, $store, $m[1]);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Hosted Payment Links (/v1/pay/:slug) & Public Invoices (/v1/invoices/:id)
+// ----------------------------------------------------------------------------
+if ($method === 'GET' && preg_match('#^/v1/pay/([a-zA-Z0-9-]+)$#', $path, $m)) {
+    PaymentLinkController::resolvePublic($pdo, $m[1]);
+}
+if ($method === 'POST' && preg_match('#^/v1/pay/([a-zA-Z0-9-]+)/checkout$#', $path, $m)) {
+    PaymentLinkController::checkoutPublic($request, $pdo, $config, $m[1]);
+}
+if ($method === 'GET' && preg_match('#^/v1/invoices/([0-9a-fA-F-]{36})$#', $path, $m)) {
+    InvoiceController::getPublic($pdo, $m[1]);
+}
+if ($method === 'POST' && preg_match('#^/v1/invoices/([0-9a-fA-F-]{36})/pay$#', $path, $m)) {
+    InvoiceController::payPublic($request, $pdo, $config, $m[1]);
 }
 
 // ----------------------------------------------------------------------------
@@ -250,6 +281,84 @@ if (str_starts_with($path, '/v1/merchant/')) {
     }
     if ($method === 'POST' && $path === '/v1/merchant/payouts/withdraw') {
         FinanceController::withdraw($request, $pdo, $config, $user, $activeStore);
+    }
+
+    // Payment Links
+    if ($method === 'GET' && $path === '/v1/merchant/payment-links') {
+        PaymentLinkController::index($pdo, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/payment-links') {
+        PaymentLinkController::create($request, $pdo, $activeStore);
+    }
+    if ($method === 'PATCH' && preg_match('#^/v1/merchant/payment-links/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        PaymentLinkController::update($request, $pdo, $activeStore, $m[1]);
+    }
+
+    // Invoices (Partial Deposits)
+    if ($method === 'GET' && $path === '/v1/merchant/invoices') {
+        InvoiceController::index($request, $pdo, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/invoices') {
+        InvoiceController::create($request, $pdo, $activeStore);
+    }
+    if ($method === 'GET' && preg_match('#^/v1/merchant/invoices/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        InvoiceController::showMerchant($pdo, $activeStore, $m[1]);
+    }
+    if ($method === 'POST' && preg_match('#^/v1/merchant/invoices/([0-9a-fA-F-]{36})/send$#', $path, $m)) {
+        InvoiceController::send($pdo, $activeStore, $m[1]);
+    }
+
+    // Discounts (Vouchers & Automatic)
+    if ($method === 'GET' && $path === '/v1/merchant/discounts') {
+        DiscountController::index($pdo, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/discounts') {
+        DiscountController::create($request, $pdo, $activeStore);
+    }
+    if (preg_match('#^/v1/merchant/discounts/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        if ($method === 'PATCH') {
+            DiscountController::update($request, $pdo, $activeStore, $m[1]);
+        }
+        if ($method === 'DELETE') {
+            DiscountController::delete($pdo, $activeStore, $m[1]);
+        }
+    }
+
+    // Customers CRM Tiers & Product Reviews Moderation
+    if ($method === 'GET' && $path === '/v1/merchant/customers') {
+        CustomerController::index($request, $pdo, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/customers/export') {
+        CustomerController::exportCsv($pdo, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/reviews') {
+        CustomerController::reviewsIndex($request, $pdo, $activeStore);
+    }
+    if ($method === 'PATCH' && preg_match('#^/v1/merchant/reviews/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        CustomerController::moderateReview($request, $pdo, $user, $activeStore, $m[1]);
+    }
+
+    // Referrals, Boosts Marketplace, Plan Upgrades & Team RBAC
+    if ($method === 'GET' && $path === '/v1/merchant/referrals') {
+        GrowthController::referrals($pdo, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/boosts') {
+        GrowthController::listBoosts($pdo, $activeStore);
+    }
+    if ($method === 'POST' && preg_match('#^/v1/merchant/boosts/([a-z0-9_]+)/activate$#', $path, $m)) {
+        GrowthController::activateBoost($request, $pdo, $user, $activeStore, $m[1]);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/plan/upgrade') {
+        GrowthController::upgradePlan($request, $pdo, $user, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/team') {
+        GrowthController::listTeam($pdo, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/team/invite') {
+        GrowthController::inviteTeamMember($request, $pdo, $user, $activeStore);
+    }
+    if ($method === 'PATCH' && preg_match('#^/v1/merchant/team/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        GrowthController::updateTeamMember($request, $pdo, $user, $activeStore, $m[1]);
     }
 }
 
