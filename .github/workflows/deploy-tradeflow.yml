@@ -68,6 +68,7 @@ jobs:
             **/uploads/**
             **/storage/uploads/**
             *.zip
+            trade_flow_db.sql
             config/connection.php
 
       - name: Run v2 database migrations automatically

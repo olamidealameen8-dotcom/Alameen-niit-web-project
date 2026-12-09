@@ -1,0 +1,374 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeFlow v2 SaaS API — Phase 2 Commerce, Checkout & Ledger Contract",
+    "version": "2.0.0-phase2",
+    "description": "Phase 2 endpoints covering Shipping Zones, Payment Settings (Fee-Split), Atomic Stock Checkout, Manual Transfer Proofs, Paystack HMAC Webhooks, 6-State Order Lifecycle, Double-Entry Wallet Ledger, and NUBAN Payouts. All monetary values are BIGINT minor units (kobo)."
+  },
+  "servers": [
+    {
+      "url": "https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2",
+      "description": "Production Live API Base"
+    },
+    {
+      "url": "http://localhost/Alameen-niit-web-project/Trade-flow/v2",
+      "description": "Local XAMPP API Base"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "parameters": {
+      "StoreIdHeader": {
+        "name": "X-Store-Id", "in": "header", "required": true,
+        "schema": { "type": "string", "format": "uuid" }
+      },
+      "IdempotencyKeyHeader": {
+        "name": "Idempotency-Key", "in": "header", "required": true,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    }
+  },
+  "paths": {
+    "/v1/merchant/shipping-zones": {
+      "get": {
+        "tags": ["Shipping Zones"],
+        "summary": "List store shipping zones & pickup rules",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": { "200": { "description": "Shipping zones list" } }
+      },
+      "post": {
+        "tags": ["Shipping Zones"],
+        "summary": "Create flat-rate regional shipping zone or local pickup option",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "rate_minor"],
+                "properties": {
+                  "name": { "type": "string", "example": "Lagos Mainland" },
+                  "region_code": { "type": "string", "example": "NG-LA" },
+                  "rate_minor": { "type": "integer", "format": "int64", "example": 250000 },
+                  "is_pickup": { "type": "boolean", "default": false },
+                  "pickup_instructions": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Shipping zone created" } }
+      }
+    },
+    "/v1/merchant/shipping-zones/{id}": {
+      "patch": {
+        "tags": ["Shipping Zones"],
+        "summary": "Update shipping zone",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Updated" } }
+      },
+      "delete": {
+        "tags": ["Shipping Zones"],
+        "summary": "Delete shipping zone",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Deleted" } }
+      }
+    },
+    "/v1/merchant/settings/payments": {
+      "patch": {
+        "tags": ["Settings"],
+        "summary": "Update fee-split policy (customer_100, merchant_100, split_50_50, custom) & payment channels",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fee_split_policy": {
+                    "type": "object",
+                    "properties": {
+                      "mode": { "type": "string", "enum": ["customer_100", "merchant_100", "split_50_50", "custom"] },
+                      "custom_pct": { "type": "number" }
+                    }
+                  },
+                  "payment_channels": {
+                    "type": "object",
+                    "properties": {
+                      "paystack": { "type": "boolean" },
+                      "manual_bank_transfer": { "type": "boolean" },
+                      "cod": { "type": "boolean" },
+                      "bank_details": { "type": "object" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Payment settings saved" }, "403": { "description": "manual_bank_transfer requires Pro/Boost" } }
+      }
+    },
+    "/v1/merchant/orders": {
+      "get": {
+        "tags": ["Orders"],
+        "summary": "List store orders with status/payment/search filters",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "payment", "in": "query", "schema": { "type": "string" } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Paginated orders" } }
+      }
+    },
+    "/v1/merchant/orders/export": {
+      "get": {
+        "tags": ["Orders"],
+        "summary": "Export store orders as CSV",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": { "200": { "description": "text/csv file stream" } }
+      }
+    },
+    "/v1/merchant/orders/{id}": {
+      "get": {
+        "tags": ["Orders"],
+        "summary": "Get order details, line items, and manual transfer proofs",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Order detail" } }
+      }
+    },
+    "/v1/merchant/orders/{id}/status": {
+      "patch": {
+        "tags": ["Orders"],
+        "summary": "Transition order status; settling to 'delivered' releases pending -> available funds",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                  "status": { "type": "string", "enum": ["shipped", "delivered", "cancelled"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Status updated" }, "409": { "description": "Invalid transition" } }
+      }
+    },
+    "/v1/merchant/orders/{id}/proof/review": {
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Approve or reject manual bank transfer receipt",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                  "action": { "type": "string", "enum": ["approve", "reject"] },
+                  "reason": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Proof reviewed" } }
+      }
+    },
+    "/v1/merchant/finances/wallet": {
+      "get": {
+        "tags": ["Finances & Payouts"],
+        "summary": "Get double-entry wallet balances (available, pending, payout_hold, lifetime) + NUBAN accounts",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": { "200": { "description": "Wallet summary" } }
+      }
+    },
+    "/v1/merchant/finances/transactions": {
+      "get": {
+        "tags": ["Finances & Payouts"],
+        "summary": "List immutable ledger journal entries for active store",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "responses": { "200": { "description": "Ledger transactions" } }
+      }
+    },
+    "/v1/merchant/payouts/verify-nuban": {
+      "post": {
+        "tags": ["Finances & Payouts"],
+        "summary": "Verify 10-digit NUBAN bank account via Paystack and save recipient",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["nuban", "bank_code"],
+                "properties": {
+                  "nuban": { "type": "string", "example": "0123456789" },
+                  "bank_code": { "type": "string", "example": "058" },
+                  "bank_name": { "type": "string", "example": "GTBank" },
+                  "is_primary": { "type": "boolean", "default": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "NUBAN verified" } }
+      }
+    },
+    "/v1/merchant/payouts/withdraw": {
+      "post": {
+        "tags": ["Finances & Payouts"],
+        "summary": "Idempotent NUBAN withdrawal (holds available -> payout_hold via double-entry ledger)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/StoreIdHeader" },
+          { "$ref": "#/components/parameters/IdempotencyKeyHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amount_minor"],
+                "properties": {
+                  "amount_minor": { "type": "integer", "format": "int64", "example": 500000 },
+                  "payout_account_id": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Payout initiated" }, "409": { "description": "Insufficient balance or idempotency conflict" } }
+      }
+    },
+    "/v1/storefront/shipping-zones": {
+      "get": {
+        "tags": ["Public Checkout"],
+        "summary": "List active shipping zones for resolved storefront",
+        "parameters": [{ "name": "slug", "in": "query", "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Active shipping zones" } }
+      }
+    },
+    "/v1/storefront/checkout": {
+      "post": {
+        "tags": ["Public Checkout"],
+        "summary": "Atomic stock reservation checkout + fee-split + Paystack/manual payment initialization",
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKeyHeader" },
+          { "name": "slug", "in": "query", "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["customer", "items"],
+                "properties": {
+                  "customer": {
+                    "type": "object",
+                    "required": ["email"],
+                    "properties": {
+                      "email": { "type": "string", "format": "email" },
+                      "name": { "type": "string" },
+                      "phone": { "type": "string" }
+                    }
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["variant_id", "quantity"],
+                      "properties": {
+                        "variant_id": { "type": "string", "format": "uuid" },
+                        "quantity": { "type": "integer", "minimum": 1 },
+                        "custom_inputs": { "type": "object" }
+                      }
+                    }
+                  },
+                  "shipping_zone_id": { "type": "string", "format": "uuid" },
+                  "shipping_address": { "type": "object" },
+                  "payment_channel": { "type": "string", "enum": ["paystack", "manual_transfer", "cod"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Order created & stock reserved" }, "409": { "description": "INSUFFICIENT_STOCK" } }
+      }
+    },
+    "/v1/storefront/orders/{id}": {
+      "get": {
+        "tags": ["Public Checkout"],
+        "summary": "Check buyer order status & retrieve 15-minute signed digital download links (only when paid)",
+        "parameters": [
+          { "name": "slug", "in": "query", "schema": { "type": "string" } },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Order status & signed downloads" } }
+      }
+    },
+    "/v1/storefront/orders/{id}/proof": {
+      "post": {
+        "tags": ["Public Checkout"],
+        "summary": "Upload manual bank transfer receipt for an order",
+        "parameters": [
+          { "name": "slug", "in": "query", "schema": { "type": "string" } },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "201": { "description": "Proof submitted" } }
+      }
+    },
+    "/v1/webhooks/paystack": {
+      "post": {
+        "tags": ["Webhooks"],
+        "summary": "HMAC-SHA512 verified & deduplicated Paystack webhook handler (charge.success, transfer.success, transfer.failed)",
+        "responses": { "200": { "description": "Webhook processed" }, "401": { "description": "Invalid signature" } }
+      }
+    }
+  }
+}

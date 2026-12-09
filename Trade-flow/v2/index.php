@@ -5,10 +5,16 @@ use TradeFlow\Config\Database;
 use TradeFlow\Controllers\AuthController;
 use TradeFlow\Controllers\BootstrapController;
 use TradeFlow\Controllers\CategoryController;
+use TradeFlow\Controllers\CheckoutController;
+use TradeFlow\Controllers\FinanceController;
+use TradeFlow\Controllers\OrderController;
 use TradeFlow\Controllers\ProductController;
+use TradeFlow\Controllers\SettingsController;
+use TradeFlow\Controllers\ShippingZoneController;
 use TradeFlow\Controllers\StorefrontController;
 use TradeFlow\Controllers\SystemController;
 use TradeFlow\Controllers\UploadController;
+use TradeFlow\Controllers\WebhookController;
 use TradeFlow\Core\Request;
 use TradeFlow\Core\Response;
 use TradeFlow\Middleware\AuthMiddleware;
@@ -55,18 +61,22 @@ $method = $request->method();
 $path = $request->path();
 
 // ----------------------------------------------------------------------------
-// Health Check & Token-Protected Schema Migrations
+// Health Check & Token-Protected Schema Migrations / Cron
 // ----------------------------------------------------------------------------
 if ($method === 'GET' && ($path === '/' || $path === '/v1/health')) {
     Response::ok('TradeFlow v2 API is online.', [
-        'version' => '2.0.0-phase1',
+        'version' => '2.0.0-phase2',
         'runtime' => 'PHP ' . PHP_VERSION,
-        'phase' => 1,
+        'phase' => 2,
     ]);
 }
 
 if ($method === 'POST' && $path === '/v1/system/migrate') {
     SystemController::migrate($request, $pdo, $config);
+}
+
+if ($method === 'POST' && $path === '/v1/system/cron/sweep-stock') {
+    SystemController::runDailyAndSweeperCron($request, $pdo, $config);
 }
 
 // ----------------------------------------------------------------------------
@@ -98,6 +108,37 @@ if ($method === 'GET' && $path === '/v1/storefront/resolve') {
 if ($method === 'GET' && $path === '/v1/storefront/catalog') {
     $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
     StorefrontController::publicCatalog($request, $pdo, $store);
+}
+
+if ($method === 'GET' && $path === '/v1/storefront/shipping-zones') {
+    $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
+    ShippingZoneController::index($pdo, $store, true);
+}
+
+if ($method === 'POST' && $path === '/v1/storefront/checkout') {
+    $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
+    CheckoutController::checkout($request, $pdo, $config, $store);
+}
+
+if ($method === 'GET' && $path === '/v1/storefront/downloads') {
+    CheckoutController::downloadDigital($request, $pdo, $config);
+}
+
+if ($method === 'POST' && preg_match('#^/v1/storefront/orders/([0-9a-fA-F-]{36})/proof$#', $path, $m)) {
+    $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
+    CheckoutController::submitProof($request, $pdo, $store, $m[1]);
+}
+
+if ($method === 'GET' && preg_match('#^/v1/storefront/orders/([0-9a-fA-F-]{36})$#', $path, $m)) {
+    $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
+    CheckoutController::getPublicOrder($request, $pdo, $config, $store, $m[1]);
+}
+
+// ----------------------------------------------------------------------------
+// Payment Gateway Webhooks (HMAC-SHA512 Verified)
+// ----------------------------------------------------------------------------
+if ($method === 'POST' && preg_match('#^/v1/webhooks/([a-zA-Z0-9_-]+)$#', $path, $m)) {
+    WebhookController::handle($request, $pdo, $config, $m[1]);
 }
 
 // ----------------------------------------------------------------------------
@@ -157,6 +198,58 @@ if (str_starts_with($path, '/v1/merchant/')) {
     }
     if ($method === 'POST' && $path === '/v1/merchant/storefront/publish') {
         StorefrontController::publish($request, $pdo, $user, $activeStore);
+    }
+
+    // Shipping Zones
+    if ($method === 'GET' && $path === '/v1/merchant/shipping-zones') {
+        ShippingZoneController::index($pdo, $activeStore, false);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/shipping-zones') {
+        ShippingZoneController::create($request, $pdo, $activeStore);
+    }
+    if (preg_match('#^/v1/merchant/shipping-zones/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        if ($method === 'PATCH') {
+            ShippingZoneController::update($request, $pdo, $activeStore, $m[1]);
+        }
+        if ($method === 'DELETE') {
+            ShippingZoneController::delete($pdo, $activeStore, $m[1]);
+        }
+    }
+
+    // Orders & Manual Proof Review
+    if ($method === 'GET' && $path === '/v1/merchant/orders') {
+        OrderController::index($request, $pdo, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/orders/export') {
+        OrderController::exportCsv($pdo, $activeStore);
+    }
+    if ($method === 'GET' && preg_match('#^/v1/merchant/orders/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        OrderController::show($pdo, $activeStore, $m[1]);
+    }
+    if ($method === 'PATCH' && preg_match('#^/v1/merchant/orders/([0-9a-fA-F-]{36})/status$#', $path, $m)) {
+        OrderController::updateStatus($request, $pdo, $user, $activeStore, $m[1]);
+    }
+    if ($method === 'POST' && preg_match('#^/v1/merchant/orders/([0-9a-fA-F-]{36})/proof/review$#', $path, $m)) {
+        OrderController::reviewProof($request, $pdo, $user, $activeStore, $m[1]);
+    }
+
+    // Payment Settings & Fee-Split
+    if ($method === 'PATCH' && $path === '/v1/merchant/settings/payments') {
+        SettingsController::updatePayments($request, $pdo, $activeStore);
+    }
+
+    // Finances, Double-Entry Ledger & NUBAN Payouts
+    if ($method === 'GET' && $path === '/v1/merchant/finances/wallet') {
+        FinanceController::wallet($pdo, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/finances/transactions') {
+        FinanceController::transactions($request, $pdo, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/payouts/verify-nuban') {
+        FinanceController::verifyNuban($request, $pdo, $config, $user, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/payouts/withdraw') {
+        FinanceController::withdraw($request, $pdo, $config, $user, $activeStore);
     }
 }
 
