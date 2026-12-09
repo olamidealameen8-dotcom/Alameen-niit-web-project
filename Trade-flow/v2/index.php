@@ -2,12 +2,16 @@
 declare(strict_types=1);
 
 use TradeFlow\Config\Database;
+use TradeFlow\Controllers\AiController;
+use TradeFlow\Controllers\AnalyticsController;
 use TradeFlow\Controllers\AuthController;
 use TradeFlow\Controllers\BootstrapController;
+use TradeFlow\Controllers\CampaignController;
 use TradeFlow\Controllers\CategoryController;
 use TradeFlow\Controllers\CheckoutController;
 use TradeFlow\Controllers\CustomerController;
 use TradeFlow\Controllers\DiscountController;
+use TradeFlow\Controllers\DomainController;
 use TradeFlow\Controllers\FinanceController;
 use TradeFlow\Controllers\GrowthController;
 use TradeFlow\Controllers\InvoiceController;
@@ -70,9 +74,9 @@ $path = $request->path();
 // ----------------------------------------------------------------------------
 if ($method === 'GET' && ($path === '/' || $path === '/v1/health')) {
     Response::ok('TradeFlow v2 API is online.', [
-        'version' => '2.0.0-phase3',
+        'version' => '2.0.0',
         'runtime' => 'PHP ' . PHP_VERSION,
-        'phase' => 3,
+        'phase' => 4,
     ]);
 }
 
@@ -82,6 +86,10 @@ if ($method === 'POST' && $path === '/v1/system/migrate') {
 
 if ($method === 'POST' && $path === '/v1/system/cron/sweep-stock') {
     SystemController::runDailyAndSweeperCron($request, $pdo, $config);
+}
+
+if ($method === 'POST' && $path === '/v1/system/cron/hourly-rollup') {
+    SystemController::runPhase4HourlyCron($request, $pdo, $config);
 }
 
 // ----------------------------------------------------------------------------
@@ -127,6 +135,11 @@ if ($method === 'POST' && $path === '/v1/storefront/checkout') {
 
 if ($method === 'GET' && $path === '/v1/storefront/downloads') {
     CheckoutController::downloadDigital($request, $pdo, $config);
+}
+
+if ($method === 'POST' && $path === '/v1/events') {
+    $store = TenantMiddleware::resolveStorefront($request, $pdo, $config);
+    AnalyticsController::ingestEvent($request, $pdo, $store);
 }
 
 if ($method === 'POST' && preg_match('#^/v1/storefront/orders/([0-9a-fA-F-]{36})/proof$#', $path, $m)) {
@@ -359,6 +372,53 @@ if (str_starts_with($path, '/v1/merchant/')) {
     }
     if ($method === 'PATCH' && preg_match('#^/v1/merchant/team/([0-9a-fA-F-]{36})$#', $path, $m)) {
         GrowthController::updateTeamMember($request, $pdo, $user, $activeStore, $m[1]);
+    }
+
+    // Custom Domains (Pro / Boost)
+    if ($method === 'GET' && $path === '/v1/merchant/domains') {
+        DomainController::index($pdo, $activeStore, $config);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/domains') {
+        DomainController::create($request, $pdo, $config, $user, $activeStore);
+    }
+    if ($method === 'POST' && preg_match('#^/v1/merchant/domains/([0-9a-fA-F-]{36})/verify$#', $path, $m)) {
+        DomainController::verify($request, $pdo, $config, $user, $activeStore, $m[1]);
+    }
+    if ($method === 'DELETE' && preg_match('#^/v1/merchant/domains/([0-9a-fA-F-]{36})$#', $path, $m)) {
+        DomainController::delete($pdo, $activeStore, $m[1]);
+    }
+
+    // Overview KPIs & Pro Funnel Analytics
+    if ($method === 'GET' && $path === '/v1/merchant/overview') {
+        AnalyticsController::overview($request, $pdo, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/analytics/overview') {
+        AnalyticsController::analyticsOverview($request, $pdo, $activeStore);
+    }
+    if ($method === 'GET' && $path === '/v1/merchant/analytics/funnel') {
+        AnalyticsController::funnel($request, $pdo, $activeStore);
+    }
+
+    // Email Campaigns
+    if ($method === 'GET' && $path === '/v1/merchant/campaigns') {
+        CampaignController::index($pdo, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/campaigns/audience-estimate') {
+        CampaignController::estimateAudience($request, $pdo, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/campaigns') {
+        CampaignController::create($request, $pdo, $config, $user, $activeStore);
+    }
+
+    // Embedded AI Endpoints
+    if ($method === 'POST' && $path === '/v1/merchant/ai/magic-theme') {
+        AiController::magicTheme($request, $pdo, $config, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/ai/write-product') {
+        AiController::writeProduct($request, $pdo, $config, $activeStore);
+    }
+    if ($method === 'POST' && $path === '/v1/merchant/ai/insights/refresh') {
+        AiController::refreshInsights($request, $pdo, $config, $activeStore);
     }
 }
 

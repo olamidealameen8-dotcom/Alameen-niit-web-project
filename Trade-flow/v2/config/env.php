@@ -45,6 +45,15 @@ $config = [
         'webhook_secret' => getenv('PAYSTACK_WEBHOOK_SECRET') ?: '',
     ],
 
+    'integrations' => [
+        'resend_api_key' => getenv('RESEND_API_KEY') ?: '',
+        'resend_from' => getenv('RESEND_FROM') ?: 'TradeFlow <noreply@tradeflow.app>',
+        'llm_api_key' => getenv('LLM_API_KEY') ?: '',
+        'llm_model' => getenv('LLM_MODEL') ?: 'gpt-4o-mini',
+        'llm_endpoint' => getenv('LLM_ENDPOINT') ?: 'https://api.openai.com/v1/chat/completions',
+        'allow_dns_mock' => getenv('ALLOW_DNS_MOCK') === '1',
+    ],
+
     'storage' => [
         'driver' => getenv('STORAGE_DRIVER') ?: 'local',
         'local_dir' => __DIR__ . '/../storage/uploads',

@@ -1,0 +1,55 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TradeFlow v2 SaaS API — Phase 4 Domains, Analytics, Campaigns & Embedded AI Contract",
+    "version": "2.0.0",
+    "description": "Phase 4 endpoints for Custom Domains DNS/SSL, Overview KPIs, Pro Funnel Analytics, Event Ingestion (/v1/events), Credit-Based Email Campaigns, Abandoned Cart Recovery, and the 3 Embedded AI endpoints."
+  },
+  "servers": [
+    { "url": "https://tradeflow.niitwebdev.com.ng/tradeflow-api/v2", "description": "Production Live API Base" },
+    { "url": "http://localhost/Alameen-niit-web-project/Trade-flow/v2", "description": "Local XAMPP API Base" }
+  ],
+  "components": {
+    "securitySchemes": { "BearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" } },
+    "parameters": {
+      "StoreIdHeader": { "name": "X-Store-Id", "in": "header", "required": true, "schema": { "type": "string", "format": "uuid" } }
+    }
+  },
+  "paths": {
+    "/v1/merchant/domains": {
+      "get": { "tags": ["Custom Domains"], "summary": "List connected custom domains & DNS instructions", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Domains list" } } },
+      "post": { "tags": ["Custom Domains"], "summary": "Add custom domain (Pro/Boost gated)", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "201": { "description": "Domain added with verify_token" } } }
+    },
+    "/v1/merchant/domains/{id}/verify": {
+      "post": { "tags": ["Custom Domains"], "summary": "Verify CNAME + TXT DNS records & activate SSL", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Domain active" }, "422": { "description": "DNS propagation pending" } } }
+    },
+    "/v1/merchant/overview": {
+      "get": { "tags": ["Analytics"], "summary": "4 summary KPIs, best sellers, low-stock alerts, pending orders", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "range", "in": "query", "schema": { "type": "string", "enum": ["7d", "30d", "90d"] } }], "responses": { "200": { "description": "Overview payload" } } }
+    },
+    "/v1/merchant/analytics/overview": {
+      "get": { "tags": ["Analytics"], "summary": "Daily revenue chart series & payment channel breakdown", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "range", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Analytics series" } } }
+    },
+    "/v1/merchant/analytics/funnel": {
+      "get": { "tags": ["Analytics"], "summary": "PRO-gated funnel conversion rates, top searches & traffic sources", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "range", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Funnel breakdown" }, "403": { "description": "ENTITLEMENT_REQUIRED" } } }
+    },
+    "/v1/events": {
+      "post": { "tags": ["Public Funnel"], "summary": "Public storefront event ingestion (page_view, add_to_cart, checkout_started, order_paid, search)", "parameters": [{ "name": "slug", "in": "query", "schema": { "type": "string" } }], "responses": { "201": { "description": "Event recorded" } } }
+    },
+    "/v1/merchant/campaigns": {
+      "get": { "tags": ["Campaigns"], "summary": "List campaigns & available email credits", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Campaigns" } } },
+      "post": { "tags": ["Campaigns"], "summary": "Send segmented email campaign & deduct email credits", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "201": { "description": "Campaign sent" }, "409": { "description": "INSUFFICIENT_EMAIL_CREDITS" } } }
+    },
+    "/v1/merchant/campaigns/audience-estimate": {
+      "post": { "tags": ["Campaigns"], "summary": "Estimate segment audience size & credit cost before sending", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Audience estimate" } } }
+    },
+    "/v1/merchant/ai/magic-theme": {
+      "post": { "tags": ["Embedded AI"], "summary": "Generate schema-validated theme palette/fonts/hero into draft_config only", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Draft theme updated" } } }
+    },
+    "/v1/merchant/ai/write-product": {
+      "post": { "tags": ["Embedded AI"], "summary": "Generate structured HTML product description, SEO metadata & tags", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }], "responses": { "200": { "description": "Product copy generated" } } }
+    },
+    "/v1/merchant/ai/insights/refresh": {
+      "post": { "tags": ["Embedded AI"], "summary": "Generate or return 24h-cached actionable store intelligence cards (Pro/Elite)", "security": [{ "BearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/StoreIdHeader" }, { "name": "force", "in": "query", "schema": { "type": "integer", "enum": [0, 1] } }], "responses": { "200": { "description": "Actionable insight cards" } } }
+    }
+  }
+}

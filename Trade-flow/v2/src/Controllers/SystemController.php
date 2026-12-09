@@ -48,6 +48,21 @@ final class SystemController
         ]);
     }
 
+    public static function runPhase4HourlyCron(Request $request, PDO $pdo, array $config): never
+    {
+        self::requireSystemKey($request, $config);
+
+        $rollupsUpdated = AnalyticsController::rollupStoreEvents($pdo);
+        $abandoned1h = CampaignController::runAbandonedCartWorker($pdo, $config, 3600);
+        $abandoned24h = CampaignController::runAbandonedCartWorker($pdo, $config, 86400);
+
+        Response::ok('Hourly analytics rollup & abandoned cart recovery completed.', [
+            'daily_metrics_reconciled' => $rollupsUpdated,
+            'abandoned_cart_1h_sent' => $abandoned1h,
+            'abandoned_cart_24h_sent' => $abandoned24h,
+        ]);
+    }
+
     private static function requireSystemKey(Request $request, array $config): void
     {
         $expectedKey = (string) ($config['migration_key'] ?? '');
